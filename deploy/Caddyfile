@@ -1,0 +1,22 @@
+# Production deploy: Caddy reverse proxy + TLS
+# Замените yourdomain.com на ваш домен
+
+yourdomain.com {
+    # API и WebSocket
+    handle /api/* {
+        reverse_proxy backend:8000
+    }
+    handle /ws {
+        reverse_proxy backend:8000
+    }
+    handle /health {
+        reverse_proxy backend:8000
+    }
+
+    # Статика frontend (после npm run build)
+    handle {
+        root * /srv/frontend
+        file_server
+        try_files {path} /index.html
+    }
+}

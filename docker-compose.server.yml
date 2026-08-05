@@ -1,0 +1,65 @@
+# Деплой на VPS по IP (без домена).
+# Статика frontend собирается локально и кладётся в frontend/dist.
+# Запуск:
+#   docker compose -f docker-compose.yml -f docker-compose.server.yml -f docker-compose.fix.yml up -d
+
+services:
+  backend:
+    volumes: !reset []
+    command: >
+      sh -c "alembic upgrade head &&
+             uvicorn app.main:app --host 0.0.0.0 --port 8000 --workers 1"
+    environment:
+      DEBUG: "false"
+      DATABASE_URL: postgresql+asyncpg://messenger:messenger@postgres:5432/messenger
+      REDIS_URL: redis://redis:6379/0
+      JWT_SECRET_KEY: ${JWT_SECRET_KEY:-change-me-in-production}
+      CORS_ORIGINS: '["http://161.104.17.181"]'
+      MINIO_ENDPOINT: minio:9000
+      MINIO_ACCESS_KEY: minioadmin
+      MINIO_SECRET_KEY: minioadmin
+      MINIO_BUCKET: messenger
+      MINIO_SECURE: "false"
+    restart: unless-stopped
+    ports:
+      - "8000:8000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  # Не поднимаем node-сборку на слабом VPS (только статика через Caddy)
+  frontend:
+    profiles: ["disabled"]
+    ports: !reset []
+    restart: "no"
+
+  postgres:
+    ports: !reset []
+    restart: unless-stopped
+
+  redis:
+    ports: !reset []
+    restart: unless-stopped
+
+  minio:
+    ports: !reset []
+    restart: unless-stopped
+
+  caddy:
+    image: caddy:2-alpine
+    ports:
+      - "80:80"
+    volumes:
+      - ./deploy/Caddyfile.ip:/etc/caddy/Caddyfile:ro
+      - ./frontend/dist:/srv/frontend:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      - backend
+    restart: unless-stopped
+
+volumes:
+  caddy_data:
+  caddy_config:
